@@ -7,7 +7,10 @@
 // Thursday Sep 10, 00:00 UTC == Wednesday Sep 9, 8:00 PM EDT.
 export const SEASON = "2026"
 export const KICKOFF_THURSDAY_UTC = Date.UTC(2026, 8, 10) // Sep 10, 2026 00:00 UTC
-export const REGULAR_SEASON_WEEKS = 14 // fantasy regular season
+// Pick'em runs the full NFL regular season (commissioner, Dec 7 2026 —
+// was 14, the fantasy regular season, which cut the pick'em off at NFL
+// week 14 with four weeks of real games left).
+export const REGULAR_SEASON_WEEKS = 18 // NFL regular season
 // The interleague fantasy pick'em RETIRED after this week (Sep 2026) —
 // the NFL moneyline game is the league's contest from week 3 on.
 export const FANTASY_FINAL_WEEK = 2
@@ -38,11 +41,12 @@ export const BUYBACK_COST = 0.5 // per pick changed after Thursday lock
 
 // Money (display/ledger only — the site is the scoreboard, not the bank)
 // 2026: 22 of 24 managers bought in -> pot = 22 x $25 = $550.
-// Weekly stays $25 (14 x $25 = $350); season pool trimmed to $200.
-// 350 + 200 = 550 — balances to the dollar.
+// Weekly stays $25 for all 18 weeks (18 x $25 = $450); season pool
+// trimmed to $100 to make room (was $125/$50/$25 over 14 weeks).
+// 450 + 100 = 550 — balances to the dollar.
 export const BUY_IN = 25
 export const WEEKLY_PRIZE = 25
-export const SEASON_PRIZES = [125, 50, 25] // 1st / 2nd / 3rd
+export const SEASON_PRIZES = [60, 25, 15] // 1st / 2nd / 3rd
 
 // Managers NOT in this season's Pick'em pot. They can't submit picks and
 // don't appear on the Pick'em leaderboard (they still play fantasy).
@@ -53,7 +57,7 @@ export const PICKEM_EXCLUDED_OWNER_IDS = new Set<string>([
 
 export const PICKEM_ENTRANTS = 24 - PICKEM_EXCLUDED_OWNER_IDS.size // 22
 export const TOTAL_POT =
-  REGULAR_SEASON_WEEKS * WEEKLY_PRIZE + SEASON_PRIZES.reduce((a, b) => a + b, 0) // $550
+  REGULAR_SEASON_WEEKS * WEEKLY_PRIZE + SEASON_PRIZES.reduce((a, b) => a + b, 0) // $550 (18 x 25 + 100)
 
 // Commissioner (PUCKETL's Sleeper user id). PIN resets authenticate against
 // THIS account's Pick'em PIN — claim yours early each season.
