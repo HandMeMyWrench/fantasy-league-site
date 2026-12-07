@@ -905,7 +905,7 @@ export default function NflBoard({
           </div>
           <p className="text-xs text-ink-faint">
             Same PIN as before. This is the money game now: $25 to the weekly
-            winner, season prizes ($125/$50/$25) on NFL points from Week 3.
+            winner, season prizes ($60/$25/$15) on NFL points from Week 3 through Week 18.
             Save or load once and this device remembers you — your card (and
             live covering/behind status on game day) loads by itself.
             {ownerId && (
