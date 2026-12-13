@@ -207,7 +207,7 @@ export async function GET(req: Request) {
     }
   }
   // Season prizes (RATIFIED: equal points split the combined money for the
-  // spots they span). Shown as "if the season ended today" until week 14.
+  // spots they span). Shown as "if the season ended today" until week REGULAR_SEASON_WEEKS (18).
   // Only managers who have PLAYED at least one week can hold a prize spot —
   // a wall of 0-point no-shows must never split money.
   // Season prizes belong to the NFL era only — the retired fantasy race

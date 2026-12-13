@@ -15,7 +15,7 @@ import { SEASON, weekBuybackEndUtc } from "./config"
 // LIVE as the league's primary game from Week 3 2026 (commissioner call,
 // Sep 22 2026): the interleague fantasy pick'em retired after Week 2 and
 // the NFL game inherited the pot — weekly $25 continues, season prizes
-// ($125/$50/$25) decided by NFL points only, FRESH from zero (fantasy
+// (now $60/$25/$15 over NFL weeks 3-18; was $125/$50/$25 over 3-14) decided by NFL points only, FRESH from zero (fantasy
 // weeks 1-2 points do not carry; they live on in the archived leaderboard).
 export const NFL_PICKEM_ENABLED = true
 export const NFL_ERA_START_WEEK = 3

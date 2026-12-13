@@ -1570,11 +1570,11 @@ export default function PickemPage() {
               {PICKEM_ENTRANTS} of 24 managers are in this season (${TOTAL_POT} pot).
               $25 to the weekly winner — a tied week goes to the closest{" "}
               <span className="text-ink">MNF-total tiebreaker</span> guess
-              (set it on your card; an exact tie still splits). Season top 3: $125 / $50 /
-              $25 — decided by <span className="text-ink">NFL-era points only,
-              fresh from Week 3</span> (fantasy weeks 1–2 don&apos;t carry; their
+              (set it on your card; an exact tie still splits). Season top 3: $60 / $25 /
+              $15 — decided by <span className="text-ink">NFL-era points only,
+              fresh from Week 3 through NFL Week 18</span> (fantasy weeks 1–2 don&apos;t carry; their
               weekly $25s were paid and stand). Season ties split the combined
-              money for the spots they span (2-way tie for 1st = $87.50 each).
+              money for the spots they span (2-way tie for 1st = $42.50 each).
               The site is the scoreboard; cash moves through the usual dues
               channel.
             </p>

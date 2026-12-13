@@ -149,6 +149,10 @@ app/api/pickem/{board,picks,leaderboard,health}/route.ts, app/pickem/page.tsx.
   PICKEM_EXCLUDED_OWNER_IDS in lib/pickem/config.ts (server-enforced on
   submit; hidden from dropdown and leaderboard). Prizes: $25 weekly
   unchanged; season $125/$50/$25 (ties split; 2-way 1st = $87.50).
+  **CHANGED Dec 7 2026:** pick'em now runs through NFL week 18
+  (REGULAR_SEASON_WEEKS 14 -> 18). Weekly $25 continues every week
+  (18 x $25 = $450); season prizes cut to $60/$25/$15 = $100 so the pot
+  still balances at $550.
   League dues $50 + optional $25 Pick'em, collected via Venmo.
 
 **KNOWN OUTAGE (Aug 2026):** /api/pickem/health returns `configured: true,
