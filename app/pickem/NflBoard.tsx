@@ -834,7 +834,7 @@ export default function NflBoard({
               you&apos;re <span className="tnum text-ink">#{ledger.season.rank}</span> of{" "}
               {ledger.season.of} ({ledger.season.points.toFixed(1)} pts)
               {ledger.season.inTheMoney ? (
-                <span className="text-promo"> — sitting IN the season money ($125/$50/$25).</span>
+                <span className="text-promo"> — sitting IN the season money ($60/$25/$15).</span>
               ) : (
                 <span>
                   {" "}—{" "}
