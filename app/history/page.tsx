@@ -4,9 +4,10 @@ import React, { useEffect, useMemo, useState } from "react"
 import { getStandings, getLeagueUsers, getLeagueMetadata, getWinnersBracket } from "@/lib/sleeper"
 import {
   LEAGUES,
-  movementSpots,
+  resolveMovement,
   sortStandings,
   teamDisplayName,
+  type BracketGame,
   type SeasonYear,
   type RosterLite,
 } from "@/lib/leagues"
@@ -30,6 +31,9 @@ type SeasonRecord = {
   promoted: Roster[]
   relegated: Roster[]
   stayDown: Roster[]
+  // How each promoted team went up (EFL-style seasons): on the table, or
+  // through the seeds 3–6 promotion playoff. Empty for pure-table seasons.
+  viaPlayoff: number | null // roster_id of the playoff winner
   tier: Record<string, "Upper" | "Lower">
   move: Record<string, Move>
   users: Record<string, User>
@@ -69,13 +73,11 @@ async function loadSeason(year: SeasonYear): Promise<SeasonRecord | null> {
     const upperRanked = sortStandings(uRosters as Roster[])
     const lowerRanked = sortStandings(lRosters as Roster[])
 
-    // This season's movement count (6 for 2025's inaugural reshuffle, 3 from 2026 on).
-    const spots = movementSpots(year)
-    const upRelegateFrom = Math.max(0, upperRanked.length - spots)
-    const stayUp = upperRanked.slice(0, upRelegateFrom)
-    const relegated = upperRanked.slice(upRelegateFrom)
-    const promoted = lowerRanked.slice(0, spots)
-    const stayDown = lowerRanked.slice(spots)
+    // The season's rule, applied by the shared resolver (2025: pure table
+    // 6/6; 2026+: bottom 3 down by the table, top 2 up automatically + 1 via
+    // the Lower seeds 3–6 promotion playoff).
+    const mv = resolveMovement(year, upperRanked, lowerRanked, lBracket as BracketGame[])
+    const { stayUp, relegated, promoted, stayDown } = mv
 
     const complete =
       meta?.status === "complete" || Number(year) < new Date().getFullYear()
@@ -84,7 +86,6 @@ async function loadSeason(year: SeasonYear): Promise<SeasonRecord | null> {
     // NOT the regular-season standings leader — seeding isn't a title. (This
     // once wrongly crowned schaefer126 for 2025; JoshScall won the final.)
     // Fallback: Sleeper's own recorded winner. Only complete seasons have one.
-    type BracketGame = { p?: number; w?: number }
     const bracketChamp = (bracket: BracketGame[], rosters: Roster[]): Roster | null => {
       if (!complete) return null
       const winnerId = (bracket ?? []).find((m) => m.p === 1)?.w
@@ -111,6 +112,7 @@ async function loadSeason(year: SeasonYear): Promise<SeasonRecord | null> {
       promoted,
       relegated,
       stayDown,
+      viaPlayoff: mv.playoffPool.length && mv.playoffWinner ? mv.playoffWinner.roster_id : null,
       tier,
       move,
       users,
@@ -195,6 +197,11 @@ export default function HistoryPage() {
       </div>
       <span className="text-xs text-ink-dim shrink-0 ml-2">
         {nameOf(rec, r.owner_id)} · {r.settings?.wins ?? 0}W
+        {move === "promoted" && rec.viaPlayoff != null && (
+          <span className={rec.viaPlayoff === r.roster_id ? "text-gold" : "text-ink-faint"}>
+            {rec.viaPlayoff === r.roster_id ? " · via playoff" : " · automatic"}
+          </span>
+        )}
       </span>
       <span className={`ml-2 ${MOVE_BADGE[move].className}`}>{MOVE_BADGE[move].label}</span>
     </li>

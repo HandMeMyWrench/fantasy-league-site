@@ -24,9 +24,28 @@ top teams of the Lower get promoted. It solves Sleeper's inability to merge two 
 - `lib/odds.ts` — Monte Carlo playoff/relegation simulator.
 - `components/RelegationSpotlight.tsx` — home-page drama banner.
 
-### Relegation rule (per season, via `movement`)
-- **2025** (inaugural): one-time **6 up / 6 down** reshuffle.
-- **2026 onward:** permanent **3 up / 3 down**.
+### Relegation rule (per season, via `movement` + `promotion`)
+- **2025** (inaugural): one-time **6 up / 6 down** reshuffle, pure table.
+- **2026 onward:** permanent **3 up / 3 down, English-football style**
+  (owner's call, Dec 15 2026 — Premier League / Championship model):
+  - **Upper relegation = bottom 3 by the regular-season table.** No playoff.
+  - **Lower promotion = top 2 AUTOMATIC by the table + 1 via a PROMOTION
+    PLAYOFF among Lower seeds 3–6** (the EFL's 3rd–6th). Read straight off
+    the Lower's Sleeper 6-team winners bracket: wk15 is 3v6 / 4v5 (the
+    semis); a pool team that reaches the title game is promoted outright,
+    otherwise the wk17 3rd-place game (normally the two pool survivors)
+    decides it. The playoff only settles the LAST spot — seeds 1–2 go up on
+    merit regardless of their playoff result.
+  - Config: `LEAGUES["2026"].promotion = { auto: 2, poolFrom: 3, poolTo: 6 }`
+    (`DEFAULT_PROMOTION` for future seasons). Applied ONLY through
+    `resolveMovement()` in lib/leagues.ts — standings (gold "Promotion
+    playoff" band + "Automatic promotion" line), THE LINE, History ("via
+    playoff" / "automatic" tags), next-season previews (lib/season.ts +
+    standings provisional view, `projectUndecided` stands the top pool seed
+    in until the playoff is decided) and the Monte Carlo (lib/odds.ts plays
+    out the 3v6/4v5 → semis → final/3rd-place bracket each sim; promo % =
+    P(top 2) + P(win playoff)). tests/promotion.test.ts (12) +
+    tests/odds-promotion.test.ts (7).
 
 ### 2026 rollover — DONE (drafts completed Sep 6, 2026)
 `started: true` on the 2026 entry — the whole site is live on 2026.

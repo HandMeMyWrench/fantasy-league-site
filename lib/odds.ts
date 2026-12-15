@@ -25,6 +25,11 @@ export type OddsParams = {
   playoffSpots: number
   edgeSpots: number
   edge: "bottom" | "top" | "none" // bottom = relegation, top = promotion
+  // EFL-style promotion (2026+): top `auto` go up on the table, then seeds
+  // poolFrom..poolTo play off for the last spot. When set (with edge "top"),
+  // each sim also plays out that playoff — so a team's promo % is
+  // P(finish top `auto`) + P(win the promotion playoff).
+  promotion?: { auto: number; poolFrom: number; poolTo: number } | null
   sims?: number
 }
 
@@ -79,6 +84,44 @@ export function runOdds(p: OddsParams): Map<number, OddsRow> {
   const tally = new Map<number, OddsRow>()
   for (const id of ids) tally.set(id, { roster_id: id, playoff: 0, edge: 0 })
 
+  // One simulated playoff game: higher sampled score advances.
+  const game = (a: number, b: number) => {
+    const ma = model.get(a)!
+    const mb = model.get(b)!
+    return ma.mu + gauss() * ma.sigma >= mb.mu + gauss() * mb.sigma ? a : b
+  }
+  // Play out the promotion playoff from a simulated final table. Mirrors the
+  // Sleeper 6-team bracket the league actually uses: week 15 is 3v6 / 4v5;
+  // the survivors meet seeds 1 & 2; a survivor who reaches the title game is
+  // promoted outright, otherwise the 3rd-place game (the two survivors)
+  // decides it. Any other pool shape falls back to a seeded knockout.
+  const promotionPlayoff = (
+    ranked: number[],
+    fmt: { poolFrom: number; poolTo: number }
+  ): number | null => {
+    const pool = ranked.slice(fmt.poolFrom - 1, fmt.poolTo)
+    if (pool.length === 0) return null
+    if (fmt.poolFrom === 3 && fmt.poolTo === 6 && ranked.length >= 6) {
+      const s = (seed: number) => ranked[seed - 1]
+      const a = game(s(3), s(6))
+      const b = game(s(4), s(5))
+      const aThrough = game(s(2), a) === a
+      const bThrough = game(s(1), b) === b
+      if (aThrough && !bThrough) return a
+      if (bThrough && !aThrough) return b
+      return game(a, b) // title game (double upset) or 3rd-place game
+    }
+    let round = [...pool]
+    while (round.length > 1) {
+      const next: number[] = []
+      for (let i = 0; i < Math.floor(round.length / 2); i++)
+        next.push(game(round[i], round[round.length - 1 - i]))
+      if (round.length % 2 === 1) next.unshift(round[Math.floor(round.length / 2)])
+      round = next
+    }
+    return round[0]
+  }
+
   for (let s = 0; s < sims; s++) {
     const wins = new Map<number, number>()
     const pts = new Map<number, number>()
@@ -111,11 +154,16 @@ export function runOdds(p: OddsParams): Map<number, OddsRow> {
       const dw = wins.get(b)! - wins.get(a)!
       return dw !== 0 ? dw : pts.get(b)! - pts.get(a)!
     })
+    const efl = p.edge === "top" && p.promotion ? p.promotion : null
     for (let r = 0; r < ranked.length; r++) {
       const row = tally.get(ranked[r])!
       if (r < p.playoffSpots) row.playoff += 1
       if (p.edge === "bottom" && r >= n - p.edgeSpots) row.edge += 1
-      if (p.edge === "top" && r < p.edgeSpots) row.edge += 1
+      if (p.edge === "top" && r < (efl ? efl.auto : p.edgeSpots)) row.edge += 1
+    }
+    if (efl) {
+      const w = promotionPlayoff(ranked, efl)
+      if (w != null) tally.get(w)!.edge += 1
     }
   }
 

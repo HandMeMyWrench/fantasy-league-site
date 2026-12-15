@@ -1,12 +1,15 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
-import { getStandings, getLeagueUsers, getLeagueMetadata, getNflState } from "@/lib/sleeper"
+import { getStandings, getLeagueUsers, getLeagueMetadata, getNflState, getWinnersBracket } from "@/lib/sleeper"
 import type { OddsRow } from "@/lib/odds"
 import {
   LEAGUES,
   movementSpots,
+  promotionFormat,
+  resolveMovement,
   sortStandings,
+  type BracketGame,
   teamDisplayName,
   latestActiveSeason,
   type SeasonYear,
@@ -34,6 +37,7 @@ export default function RelegationSpotlight({
   const [complete, setComplete] = useState(false)
   const [week, setWeek] = useState<number>(1)
   const [weeksLeft, setWeeksLeft] = useState<number>(0)
+  const [lowerBracket, setLowerBracket] = useState<BracketGame[]>([])
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -41,19 +45,21 @@ export default function RelegationSpotlight({
       const upperId = LEAGUES[year].upper
       const lowerId = LEAGUES[year].lower
       if (!upperId || !lowerId) return
-      const [uR, uU, lR, lU, meta, state] = await Promise.all([
+      const [uR, uU, lR, lU, meta, state, lB] = await Promise.all([
         getStandings(upperId),
         getLeagueUsers(upperId),
         getStandings(lowerId),
         getLeagueUsers(lowerId),
         getLeagueMetadata(upperId),
         getNflState(),
+        promotionFormat(year) ? getWinnersBracket(lowerId).catch(() => []) : Promise.resolve([]),
       ])
       const map: Record<string, User> = {}
       for (const u of [...uU, ...lU] as User[]) map[u.user_id] = u
       setUsers(map)
       setUpper(sortStandings(uR as Roster[]))
       setLower(sortStandings(lR as Roster[]))
+      setLowerBracket((lB ?? []) as BracketGame[])
       const playoffStart = Number(meta?.settings?.playoff_week_start) || 15
       // Prefer state.week: display_week lags through the Tue/Wed rollover
       // and kept THE LINE un-armed a week late (found Oct 6 2026).
@@ -69,6 +75,9 @@ export default function RelegationSpotlight({
   if (!ready || upper.length === 0 || lower.length === 0) return null
 
   const spots = movementSpots(year)
+  // 2026+: top `auto` of the Lower go up on the table; seeds poolFrom..poolTo
+  // play off for the last spot (EFL-style). null = pure table promotion.
+  const fmt = promotionFormat(year)
 
   // Early-season: with fewer than 4 completed weeks the standings are noise —
   // naming teams "in the drop zone" at 0-0 (or 1-2) is meaningless. Show a
@@ -86,8 +95,11 @@ export default function RelegationSpotlight({
           <h2 className="display text-xl text-brand">The Line</h2>
         </div>
         <p className="text-sm text-ink-dim">
-          Arms after Week {ARM_AFTER_WEEKS} · bottom {spots} of the Upper go down, top {spots} of
-          the Lower come up · nobody is safe
+          Arms after Week {ARM_AFTER_WEEKS} · bottom {spots} of the Upper go down ·{" "}
+          {fmt
+            ? `top ${fmt.auto} of the Lower go up automatically, seeds ${fmt.poolFrom}–${fmt.poolTo} play off for the last spot`
+            : `top ${spots} of the Lower come up`}{" "}
+          · nobody is safe
         </p>
       </section>
     )
@@ -96,33 +108,55 @@ export default function RelegationSpotlight({
   const safeIdx = Math.max(0, upper.length - spots)
   const dropZone = upper.slice(safeIdx)
   const lastSafe = upper[safeIdx - 1]
-  const promo = lower.slice(0, spots)
-  const firstOut = lower[spots]
+  // Shared rule — same resolver the standings + History use.
+  const mv = resolveMovement(year, upper, lower, lowerBracket)
+  const autoCount = fmt ? fmt.auto : spots
+  const promo = lower.slice(0, autoCount)
+  const pool = mv.playoffPool
+  const firstOut = fmt ? lower[fmt.poolTo] : lower[spots]
+  const poolWinnerId = mv.playoffDecided ? mv.playoffWinner?.roster_id ?? null : null
 
   const name = (r?: Roster) => teamDisplayName(r, r ? users[r.owner_id] : undefined)
   const wins = (r?: Roster) => r?.settings?.wins ?? 0
   const record = (r: Roster) => `${r.settings?.wins ?? 0}-${r.settings?.losses ?? 0}`
   const pct = (x: number) => `${Math.round(x * 100)}%`
 
-  const row = (r: Roster, rank: number, isUpper: boolean) => {
+  const row = (r: Roster, rank: number, isUpper: boolean, inPool = false) => {
     const odds = (isUpper ? oddsUpper : oddsLower)?.get(r.roster_id)?.edge
     const back = lastSafe ? wins(lastSafe) - wins(r) : 0
-    const tone = isUpper ? "text-drop" : "text-promo"
+    const tone = isUpper ? "text-drop" : inPool ? "text-gold" : "text-promo"
+    // Once the promotion playoff is decided, pool rows show the verdict.
+    const poolVerdict =
+      inPool && poolWinnerId != null
+        ? poolWinnerId === r.roster_id
+          ? "▲ via playoff"
+          : "stays down"
+        : null
     return (
       <li
         key={r.roster_id}
         className={`grid min-h-11 grid-cols-[24px_1fr_auto] items-center gap-3 rounded-lg px-3 py-1.5 sm:grid-cols-[24px_1fr_44px_120px] ${
-          isUpper ? "bg-drop/10" : "bg-promo/10"
-        }`}
+          isUpper ? "bg-drop/10" : inPool ? "bg-gold/10" : "bg-promo/10"
+        } ${poolVerdict === "stays down" ? "opacity-50" : ""}`}
       >
         <span className={`display text-sm ${tone}`}>{rank}</span>
         <span className="truncate font-bold text-ink">{name(r)}</span>
         <span className="tnum hidden text-sm font-semibold text-ink-dim sm:block">{record(r)}</span>
-        {odds != null ? (
+        {poolVerdict ? (
+          <span
+            className={`text-right text-xs font-bold ${
+              poolVerdict === "stays down" ? "text-ink-faint" : "text-gold"
+            }`}
+          >
+            {poolVerdict}
+          </span>
+        ) : odds != null ? (
           <span className="flex items-center gap-2">
             <span className="hidden h-1.5 flex-1 rounded-full bg-white/10 sm:block">
               <span
-                className={`block h-1.5 rounded-full ${isUpper ? "bg-drop" : "bg-promo"}`}
+                className={`block h-1.5 rounded-full ${
+                  isUpper ? "bg-drop" : inPool ? "bg-gold" : "bg-promo"
+                }`}
                 style={{ width: pct(odds) }}
               />
             </span>
@@ -180,17 +214,35 @@ export default function RelegationSpotlight({
               {complete ? "Promoted" : "Coming up"}
             </h3>
             <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
-              Lower 1–{spots}
+              {fmt ? `Lower 1–${fmt.auto} automatic` : `Lower 1–${spots}`}
               {oddsLower ? " · promo odds" : ""}
             </span>
           </div>
           <ul className="flex flex-col gap-2">{promo.map((r, i) => row(r, i + 1, false))}</ul>
+          {fmt && pool.length > 0 && (
+            <>
+              <div className="mt-1 flex items-baseline justify-between gap-2">
+                <h4 className="display text-sm text-gold">
+                  {poolWinnerId != null ? "Promotion playoff — decided" : "Promotion playoff"}
+                </h4>
+                <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
+                  Seeds {fmt.poolFrom}–{fmt.poolTo} · one goes up
+                </span>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {pool.map((r, i) => row(r, fmt.poolFrom + i, false, true))}
+              </ul>
+            </>
+          )}
         </div>
       </div>
 
       {!complete && lastSafe && firstOut && (
         <p className="mt-4 border-t border-line pt-3 text-xs text-ink-dim">
-          {name(lastSafe)} holds the last safe spot · {name(firstOut)} is first in line to go up.
+          {name(lastSafe)} holds the last safe spot ·{" "}
+          {fmt
+            ? `${name(firstOut)} is first outside the promotion playoff.`
+            : `${name(firstOut)} is first in line to go up.`}
         </p>
       )}
     </section>

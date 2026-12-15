@@ -1,19 +1,22 @@
 "use client"
 
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { computeLeagueOdds } from "@/lib/leagueOdds"
 import type { OddsRow } from "@/lib/odds"
-import { getStandings, getLeagueUsers, getNflState, getLeagueMetadata } from "@/lib/sleeper"
+import { getStandings, getLeagueUsers, getNflState, getLeagueMetadata, getWinnersBracket } from "@/lib/sleeper"
 import RelegationSpotlight from "@/components/RelegationSpotlight"
 import LotteryBanner from "@/components/LotteryBanner"
 import HomeRail from "@/components/HomeRail"
 import {
   LEAGUES,
   movementSpots,
+  promotionFormat,
+  resolveMovement,
   latestActiveSeason,
   sortStandings,
   pointsFor,
   teamDisplayName,
+  type BracketGame,
   type SeasonYear,
   type RosterLite,
 } from "@/lib/leagues"
@@ -50,6 +53,9 @@ export default function StandingsPage() {
   // the page eyebrow.
   const [playoffSpots, setPlayoffSpots] = useState<number>(6)
   const [nflWeek, setNflWeek] = useState<number | null>(null)
+  // Lower league's winners bracket — decides the 3rd promotion spot (the
+  // seeds 3–6 promotion playoff) once the playoffs are underway.
+  const [lowerBracket, setLowerBracket] = useState<BracketGame[]>([])
 
   useEffect(() => {
     getNflState()
@@ -94,18 +100,22 @@ export default function StandingsPage() {
       const map: Record<string, User> = {}
       for (const u of users as User[]) map[u.user_id] = u
       let lower: Roster[] | null = null
+      let bracket: BracketGame[] = []
       if (lowerId) {
-        const [lRosters, lUsers] = await Promise.all([
+        const [lRosters, lUsers, lBracket] = await Promise.all([
           getStandings(lowerId),
           getLeagueUsers(lowerId),
+          promotionFormat(year) ? getWinnersBracket(lowerId).catch(() => []) : Promise.resolve([]),
         ])
         for (const u of lUsers as User[]) map[u.user_id] = u
         lower = sortStandings(lRosters as Roster[])
+        bracket = (lBracket ?? []) as BracketGame[]
       }
       if (cancelled) return
       setUsersMap(map)
       setUpperLeague(sortStandings(rosters as Roster[]))
       setLowerLeague(lower)
+      setLowerBracket(bracket)
       setProvisional(false)
     }
 
@@ -116,24 +126,28 @@ export default function StandingsPage() {
       if (!prev?.upper || !prev?.lower) {
         throw new Error("no prior season to preview from")
       }
-      const [uRosters, uUsers, lRosters, lUsers] = await Promise.all([
+      const [uRosters, uUsers, lRosters, lUsers, lBracket] = await Promise.all([
         getStandings(prev.upper),
         getLeagueUsers(prev.upper),
         getStandings(prev.lower),
         getLeagueUsers(prev.lower),
+        getWinnersBracket(prev.lower).catch(() => []),
       ])
       const map: Record<string, User> = {}
       for (const u of [...uUsers, ...lUsers] as User[]) map[u.user_id] = u
 
       const u = sortStandings(uRosters as Roster[])
       const l = sortStandings(lRosters as Roster[])
-      const pMove = movementSpots(fromYear)
-      const relegateFrom = Math.max(0, u.length - pMove)
+      // Same shared rule as everywhere else (top pool seed stands in for the
+      // playoff winner only while that playoff is still undecided).
+      const mv = resolveMovement(fromYear, u, l, lBracket as BracketGame[], {
+        projectUndecided: true,
+      })
 
       // Next-season upper = those who stayed up + those promoted from below.
-      const nextUpper = [...u.slice(0, relegateFrom), ...l.slice(0, pMove)]
+      const nextUpper = [...mv.stayUp, ...mv.promoted]
       // Next-season lower = those relegated + those who stayed down.
-      const nextLower = [...u.slice(relegateFrom), ...l.slice(pMove)]
+      const nextLower = [...mv.relegated, ...mv.stayDown]
 
       if (cancelled) return
       setUsersMap(map)
@@ -215,7 +229,7 @@ export default function StandingsPage() {
         const u = await computeLeagueOdds(cfg.upper!, movement, "bottom")
         if (!cancelled && u.status === "in_season" && u.remainingWeeks.length)
           setOddsUpper(u.odds)
-        const l = await computeLeagueOdds(cfg.lower!, movement, "top")
+        const l = await computeLeagueOdds(cfg.lower!, movement, "top", promotionFormat(year))
         if (!cancelled && l.status === "in_season" && l.remainingWeeks.length)
           setOddsLower(l.odds)
       } catch {
@@ -228,12 +242,30 @@ export default function StandingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, provisional, year, upperLeague])
 
+  // Live promotion-playoff status (decided once the Lower bracket says so).
+  const liveMove = useMemo(
+    () =>
+      !provisional && lowerLeague
+        ? resolveMovement(year, upperLeague, lowerLeague, lowerBracket)
+        : null,
+    [provisional, lowerLeague, upperLeague, lowerBracket, year]
+  )
+
   const renderLeague = (teams: Roster[], tier: "upper" | "lower") => {
     const isUpper = tier === "upper"
     const oddsMap = isUpper ? oddsUpper : oddsLower
     const pct = (x: number) => `${Math.round(x * 100)}%`
-    const lineAfter = isUpper ? teams.length - movement - 1 : movement - 1
+    // Lower with the EFL format: the solid promotion line sits under the
+    // AUTOMATIC places; seeds poolFrom..poolTo get a gold playoff band.
+    const fmt = !isUpper && movement > 0 ? promotionFormat(year) : null
+    const autoCount = fmt ? fmt.auto : movement
+    const lineAfter = isUpper ? teams.length - movement - 1 : autoCount - 1
     const showLine = movement > 0 && lineAfter >= 0 && lineAfter < teams.length - 1
+    const poolStart = fmt ? fmt.poolFrom - 1 : -1
+    const poolEnd = fmt ? Math.min(fmt.poolTo - 1, teams.length - 1) : -1
+    const inPool = (index: number) => !!fmt && index >= poolStart && index <= poolEnd
+    const poolWinnerId =
+      fmt && liveMove?.playoffDecided ? liveMove.playoffWinner?.roster_id ?? null : null
 
     const record = (r: Roster) => {
       const w = r.settings?.wins ?? 0
@@ -274,6 +306,7 @@ export default function StandingsPage() {
         <ul>
           {teams.map((team, index) => {
             const zoned = inZone(index)
+            const pooled = !zoned && inPool(index)
             return (
               <React.Fragment key={team.owner_id}>
                 <li
@@ -282,6 +315,8 @@ export default function StandingsPage() {
                       ? isUpper
                         ? "border-l-2 border-l-drop bg-drop/5"
                         : "border-l-2 border-l-promo bg-promo/5"
+                      : pooled
+                      ? "border-l-2 border-l-gold bg-gold/5"
                       : "border-l-2 border-l-transparent"
                   }`}
                 >
@@ -293,6 +328,8 @@ export default function StandingsPage() {
                         ? isUpper
                           ? "text-drop"
                           : "text-promo"
+                        : pooled
+                        ? "text-gold"
                         : "text-ink-faint"
                     }`}
                   >
@@ -311,6 +348,21 @@ export default function StandingsPage() {
                     <span className="truncate text-xs text-ink-dim">
                       {ownerName(team)}
                     </span>
+                    {pooled && !provisional && (
+                      <span
+                        className={`truncate text-[10px] font-bold uppercase tracking-wide ${
+                          poolWinnerId != null && poolWinnerId !== team.roster_id
+                            ? "text-ink-faint"
+                            : "text-gold"
+                        }`}
+                      >
+                        {poolWinnerId == null
+                          ? "Promotion playoff"
+                          : poolWinnerId === team.roster_id
+                          ? "▲ Promoted via playoff"
+                          : "Playoff — stays down"}
+                      </span>
+                    )}
                   </div>
                   {provisional ? (
                     <span className="shrink-0 text-xs text-ink-faint">new season</span>
@@ -349,9 +401,23 @@ export default function StandingsPage() {
                   )}
                 </li>
 
+                {fmt && index === poolEnd && index < teams.length - 1 && (
+                  <li
+                    className="flex items-center gap-3 px-3 py-1 text-gold"
+                    aria-label="Promotion playoff line"
+                  >
+                    <span className="h-0 flex-1 border-t border-dashed border-gold/60" />
+                    <span className="display text-[10px] tracking-[0.14em]">
+                      Promotion playoff · seeds {fmt.poolFrom}–{fmt.poolTo}
+                    </span>
+                    <span className="h-0 flex-1 border-t border-dashed border-gold/60" />
+                  </li>
+                )}
+
                 {!provisional &&
                   index === playoffSpots - 1 &&
                   index < teams.length - 1 &&
+                  !(fmt && index === poolEnd) &&
                   !(showLine && index === lineAfter) && (
                     <li className="flex items-center gap-3 px-3 py-1 text-brand" aria-label="Playoff line">
                       <span className="h-0 flex-1 border-t border-dashed border-brand/60" />
@@ -368,7 +434,7 @@ export default function StandingsPage() {
                   >
                     <span className={`h-px flex-1 ${isUpper ? "bg-drop/60" : "bg-promo/60"}`} />
                     <span className="display text-[11px] tracking-widest">
-                      {isUpper ? "Relegation line" : "Promotion line"}
+                      {isUpper ? "Relegation line" : fmt ? "Automatic promotion" : "Promotion line"}
                     </span>
                     <span className={`h-px flex-1 ${isUpper ? "bg-drop/60" : "bg-promo/60"}`} />
                     {isUpper ? (
@@ -387,7 +453,7 @@ export default function StandingsPage() {
                         alt=""
                         aria-hidden
                         className="animate-fade-in-out-rhino pointer-events-none absolute left-0 z-10 w-full object-contain"
-                        style={{ bottom: "100%", height: `${movement * 59}px` }}
+                        style={{ bottom: "100%", height: `${autoCount * 59}px` }}
                       />
                     )}
                   </li>

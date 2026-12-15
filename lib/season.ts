@@ -3,11 +3,12 @@
 // has started, otherwise the provisional lineup derived from the previous
 // season's promotion/relegation (same rule the standings page uses).
 
-import { getStandings, getLeagueUsers } from "@/lib/sleeper"
+import { getStandings, getLeagueUsers, getWinnersBracket } from "@/lib/sleeper"
 import {
   LEAGUES,
-  movementSpots,
+  resolveMovement,
   sortStandings,
+  type BracketGame,
   OWNER_SUCCESSION,
   teamDisplayName,
   type SeasonYear,
@@ -82,23 +83,25 @@ export async function getSeasonLineups(
   const prev = LEAGUES[prevYear]
   if (!prev?.upper || !prev?.lower) throw new Error("no prior season to preview from")
 
-  const [uR, uU, lR, lU] = await Promise.all([
+  const [uR, uU, lR, lU, lBracket] = await Promise.all([
     getStandings(prev.upper),
     getLeagueUsers(prev.upper),
     getStandings(prev.lower),
     getLeagueUsers(prev.lower),
+    getWinnersBracket(prev.lower).catch(() => []),
   ])
   const users: Record<string, User> = {}
   for (const u of [...uU, ...lU] as User[]) users[u.user_id] = u
 
   const u = sortStandings(uR as Roster[])
   const l = sortStandings(lR as Roster[])
-  const move = movementSpots(prevYear)
-  const stayUp = Math.max(0, u.length - move)
+  // Shared rule (projectUndecided: a preview is never a team short while the
+  // promotion playoff is still being played — top pool seed stands in).
+  const mv = resolveMovement(prevYear, u, l, lBracket as BracketGame[], { projectUndecided: true })
 
   // Survivors keep their finish order; promoted/relegated slot in behind/ahead.
-  const nextUpper = [...u.slice(0, stayUp), ...l.slice(0, move)]
-  const nextLower = [...u.slice(stayUp), ...l.slice(move)]
+  const nextUpper = [...mv.stayUp, ...mv.promoted]
+  const nextLower = [...mv.relegated, ...mv.stayDown]
 
   return {
     upper: toTeams(nextUpper, users),

@@ -4,7 +4,7 @@
 // /odds page so the standings tables can embed the probabilities.
 
 import { getMatchups, getStandings, getLeagueMetadata } from "@/lib/sleeper"
-import { pointsFor, type RosterLite } from "@/lib/leagues"
+import { pointsFor, type PromotionFormat, type RosterLite } from "@/lib/leagues"
 import { runOdds, type OddsRow } from "@/lib/odds"
 
 type Roster = RosterLite & { roster_id: number }
@@ -20,6 +20,9 @@ export async function computeLeagueOdds(
   leagueId: string,
   movement: number,
   edge: "bottom" | "top",
+  // EFL-style promotion format (Lower league, 2026+): promo odds then
+  // include winning the seeds 3–6 promotion playoff, not just the table.
+  promotion: PromotionFormat | null = null,
   sims = 3000
 ): Promise<LeagueOddsResult> {
   const [meta, rosters] = await Promise.all([
@@ -71,6 +74,7 @@ export async function computeLeagueOdds(
     playoffSpots,
     edgeSpots: movement,
     edge,
+    promotion: edge === "top" ? promotion : null,
     sims,
   })
 
