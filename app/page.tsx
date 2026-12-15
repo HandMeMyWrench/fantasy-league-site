@@ -560,7 +560,11 @@ export default function StandingsPage() {
                     <div className="flex items-baseline justify-between gap-2 border-b border-line bg-surface-2 px-4 py-3.5">
                       <h2 className="display text-2xl text-ink">Lower League</h2>
                       {movement > 0 && (
-                        <span className="text-xs text-ink-faint">Top {movement} promoted</span>
+                        <span className="text-xs text-ink-faint">
+                          {promotionFormat(year)
+                            ? `Top ${promotionFormat(year)!.auto} promoted · seeds ${promotionFormat(year)!.poolFrom}–${promotionFormat(year)!.poolTo} play off for 1 more`
+                            : `Top ${movement} promoted`}
+                        </span>
                       )}
                     </div>
                     {renderLeague(lowerLeague, "lower")}
