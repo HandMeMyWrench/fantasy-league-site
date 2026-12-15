@@ -74,6 +74,23 @@ export default function RecapIndex() {
         </div>
       )}
 
+      {/* special editions — one-off issues for the big moments */}
+      <Link
+        href="/recap/special/final-day"
+        className="group mt-8 block border-2 border-drop/50 px-5 py-5 text-center transition-colors hover:bg-white/[0.03]"
+      >
+        <p className="display text-[11px] tracking-[0.4em] text-drop">SPECIAL EDITION</p>
+        <p className="mt-1 text-3xl font-bold text-brand" style={{ fontFamily: SERIF }}>
+          Final Day
+        </p>
+        <p className="mt-1 text-[13px] italic text-ink-dim" style={{ fontFamily: SERIF }}>
+          The drop is decided, a 0.8-point promotion, and four teams fighting for one door
+        </p>
+        <p className="mt-2 text-sm text-brand opacity-70 transition-opacity group-hover:opacity-100">
+          Read →
+        </p>
+      </Link>
+
       {/* editions */}
       <section className="mt-10">
         <div className="flex items-center gap-4">
