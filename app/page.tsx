@@ -7,6 +7,7 @@ import { getStandings, getLeagueUsers, getNflState, getLeagueMetadata, getWinner
 import RelegationSpotlight from "@/components/RelegationSpotlight"
 import LotteryBanner from "@/components/LotteryBanner"
 import HomeRail from "@/components/HomeRail"
+import LeagueRules from "@/components/LeagueRules"
 import {
   LEAGUES,
   movementSpots,
@@ -575,6 +576,8 @@ export default function StandingsPage() {
               <HomeRail />
             </div>
           )}
+
+          {!loading && !error && <LeagueRules year={year} movement={movement} />}
         </div>
       </div>
     </main>
