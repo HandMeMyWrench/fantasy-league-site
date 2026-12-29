@@ -37,6 +37,7 @@ export default function RelegationSpotlight({
   const [complete, setComplete] = useState(false)
   const [week, setWeek] = useState<number>(1)
   const [weeksLeft, setWeeksLeft] = useState<number>(0)
+  const [playoffStart, setPlayoffStart] = useState<number>(15)
   const [lowerBracket, setLowerBracket] = useState<BracketGame[]>([])
   const [ready, setReady] = useState(false)
 
@@ -65,6 +66,7 @@ export default function RelegationSpotlight({
       // and kept THE LINE un-armed a week late (found Oct 6 2026).
       const wk = Number(state?.week || state?.display_week || 1)
       setWeek(wk)
+      setPlayoffStart(playoffStart)
       setWeeksLeft(Math.max(0, playoffStart - 1 - wk))
       setComplete(meta?.status === "complete" || Number(year) < new Date().getFullYear())
       setReady(true)
@@ -115,6 +117,35 @@ export default function RelegationSpotlight({
   const pool = mv.playoffPool
   const firstOut = fmt ? lower[fmt.poolTo] : lower[spots]
   const poolWinnerId = mv.playoffDecided ? mv.playoffWinner?.roster_id ?? null : null
+  // Regular season over (playoffs under way) but the league isn't marked
+  // complete yet: the drop and the automatic places are FINAL — only the
+  // promotion playoff is still live. (Found Dec 29 2026: THE LINE still said
+  // "If it ended today" through the playoffs.)
+  const regularDone = complete || week >= playoffStart
+  const poolIds = new Set(pool.map((r) => r.roster_id))
+  // Pool teams knocked out in Round 1 are out of the promotion race. Later
+  // losses either decide it (resolver) or send both survivors to the same
+  // game (final or 3rd place), so Round 1 is the only elimination to track.
+  const knockedOut = new Set(
+    lowerBracket
+      .filter((g) => g.r === 1 && g.p == null && g.l != null && poolIds.has(g.l))
+      .map((g) => g.l as number)
+  )
+  const alive = pool.filter((r) => !knockedOut.has(r.roster_id)).map((r) => r.roster_id)
+  const decider =
+    poolWinnerId == null && alive.length === 2
+      ? lowerBracket.find(
+          (g) => (g.p === 1 || g.p === 3) && g.t1 != null && g.t2 != null && alive.includes(g.t1) && alive.includes(g.t2)
+        )
+      : undefined
+  const poolNote =
+    poolWinnerId != null
+      ? "Promotion playoff — decided"
+      : decider?.p === 1
+      ? "Promotion playoff — the Lower final decides it"
+      : decider?.p === 3
+      ? "Promotion playoff — the 3rd-place game decides it"
+      : "Promotion playoff"
 
   const name = (r?: Roster) => teamDisplayName(r, r ? users[r.owner_id] : undefined)
   const wins = (r?: Roster) => r?.settings?.wins ?? 0
@@ -131,6 +162,12 @@ export default function RelegationSpotlight({
         ? poolWinnerId === r.roster_id
           ? "▲ via playoff"
           : "stays down"
+        : inPool && knockedOut.has(r.roster_id)
+        ? "stays down"
+        : inPool && decider
+        ? decider.p === 1
+          ? "in the final"
+          : "3rd-place game"
         : null
     return (
       <li
@@ -164,7 +201,7 @@ export default function RelegationSpotlight({
           </span>
         ) : (
           <span className="tnum text-right text-xs text-ink-dim">
-            {complete
+            {regularDone
               ? `${wins(r)}W`
               : isUpper
               ? back <= 0
@@ -183,7 +220,7 @@ export default function RelegationSpotlight({
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="display text-lg text-drop sm:text-xl">
-              {complete ? "Relegated" : "Going down"}
+              {regularDone ? "Relegated" : "Going down"}
             </h3>
             <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               Upper {upper.length - spots + 1}–{upper.length}
@@ -197,13 +234,17 @@ export default function RelegationSpotlight({
           <LineArrows className="h-10 w-10 shrink-0 lg:h-16 lg:w-16" />
           <div className="flex flex-col gap-1">
             <h2 className="display text-lg leading-tight text-brand lg:text-xl">
-              {complete ? `${year} — Final` : "If it ended today"}
+              {complete ? `${year} — Final` : regularDone ? "The drop is final" : "If it ended today"}
             </h2>
             <span className="text-xs leading-snug text-ink-faint">
               {complete
                 ? `${spots} down · ${spots} up`
+                : regularDone
+                ? fmt
+                  ? `${spots} down · ${fmt.auto} up · 1 more via the playoff`
+                  : `${spots} down · ${spots} up`
                 : `Week ${week} · ${weeksLeft} ${weeksLeft === 1 ? "week" : "weeks"} to the drop`}
-              {!complete && (oddsUpper || oddsLower) ? " · odds from simulated seasons" : ""}
+              {!regularDone && (oddsUpper || oddsLower) ? " · odds from simulated seasons" : ""}
             </span>
           </div>
         </div>
@@ -211,7 +252,7 @@ export default function RelegationSpotlight({
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="display text-lg text-promo sm:text-xl">
-              {complete ? "Promoted" : "Coming up"}
+              {regularDone ? "Promoted" : "Coming up"}
             </h3>
             <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
               {fmt ? `Lower 1–${fmt.auto} automatic` : `Lower 1–${spots}`}
@@ -223,7 +264,7 @@ export default function RelegationSpotlight({
             <>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <h4 className="display text-sm text-gold">
-                  {poolWinnerId != null ? "Promotion playoff — decided" : "Promotion playoff"}
+                  {poolNote}
                 </h4>
                 <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
                   Seeds {fmt.poolFrom}–{fmt.poolTo} · one goes up
@@ -237,7 +278,7 @@ export default function RelegationSpotlight({
         </div>
       </div>
 
-      {!complete && lastSafe && firstOut && (
+      {!regularDone && lastSafe && firstOut && (
         <p className="mt-4 border-t border-line pt-3 text-xs text-ink-dim">
           {name(lastSafe)} holds the last safe spot ·{" "}
           {fmt

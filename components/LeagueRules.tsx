@@ -35,9 +35,11 @@ export default function LeagueRules({ year, movement }: { year: SeasonYear; move
               {fmt ? (
                 <li>
                   <span className="font-semibold text-promo">Lower:</span> top {fmt.auto} on the
-                  regular-season table go up automatically. Seeds {fmt.poolFrom}–{fmt.poolTo} play off
-                  for the last spot — the pool team that goes furthest in the Lower playoffs is promoted
-                  (reach the title game and you&apos;re up; otherwise the 3rd-place game decides it).
+                  regular-season table go up automatically, no matter what happens to them in the
+                  playoffs. Seeds {fmt.poolFrom}–{fmt.poolTo} play off for the last spot — the pool team
+                  that goes furthest in the Lower playoffs is promoted. Reach the title game as the only
+                  pool team and you&apos;re up; if two pool teams meet in the title game, the winner goes up;
+                  otherwise the 3rd-place game decides it.
                 </li>
               ) : (
                 <li>
