@@ -74,10 +74,25 @@ export default function RecapIndex() {
         </div>
       )}
 
-      {/* special editions — one-off issues for the big moments */}
+      {/* special editions — one-off issues for the big moments (newest first) */}
+      <Link
+        href="/recap/special/the-finals"
+        className="group mt-8 block border-2 border-drop/50 px-5 py-5 text-center transition-colors hover:bg-white/[0.03]"
+      >
+        <p className="display text-[11px] tracking-[0.4em] text-drop">SPECIAL EDITION</p>
+        <p className="mt-1 text-3xl font-bold text-brand" style={{ fontFamily: SERIF }}>
+          Two Finals
+        </p>
+        <p className="mt-1 text-[13px] italic text-ink-dim" style={{ fontFamily: SERIF }}>
+          All four top seeds fall, and the Lower final becomes the promotion final
+        </p>
+        <p className="mt-2 text-sm text-brand opacity-70 transition-opacity group-hover:opacity-100">
+          Read →
+        </p>
+      </Link>
       <Link
         href="/recap/special/final-day"
-        className="group mt-8 block border-2 border-drop/50 px-5 py-5 text-center transition-colors hover:bg-white/[0.03]"
+        className="group mt-4 block border-2 border-drop/50 px-5 py-5 text-center transition-colors hover:bg-white/[0.03]"
       >
         <p className="display text-[11px] tracking-[0.4em] text-drop">SPECIAL EDITION</p>
         <p className="mt-1 text-3xl font-bold text-brand" style={{ fontFamily: SERIF }}>
